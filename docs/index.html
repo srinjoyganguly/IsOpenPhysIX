@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>IsOpenPhysIX · Which pattern peaks higher?</title>
+<style>
+  * { box-sizing: border-box }
+  :root {
+    --ink: #182d34; --soft: #485e64; --paper: #f6f6f0; --line: #cdd5d1;
+    --p: #006b63; --q: #a43d14;
+    font: 100%/1.5 system-ui, sans-serif;
+    color: var(--ink); background: var(--paper);
+  }
+  body { width: min(100% - 2.5rem, 62rem); margin: auto }
+  header, .controls, .predict, .readout, .choices, .range, nav {
+    display: flex; align-items: center; gap: .6rem;
+  }
+  header { justify-content: space-between; padding: 1.15rem 0; border-bottom: 1px solid var(--line) }
+  .brand { display: flex; align-items: center; gap: .5rem; font-size: 1.1rem; letter-spacing: -.035em }
+  nav { gap: 1.4rem; font-size: .92rem }
+  a { color: var(--p); text-underline-offset: .22em }
+  h1, h2 { font: 500 2rem/1.12 Georgia, 'DejaVu Serif', serif; letter-spacing: -.035em; margin: 0 }
+  h1 { text-wrap: balance; font-size: clamp(2rem, 5vw, 3.45rem); margin: .55rem 0 .85rem }
+  p { margin: .65rem 0 0 }
+  .intro { padding: 2rem 0 1.6rem }
+  .intro p { max-width: 47rem; font-size: 1.1rem }
+  .label { font: bold .78rem/1.4 ui-monospace, monospace; color: var(--p); letter-spacing: .1em; text-transform: uppercase }
+  .lab { background: white; border: 1px solid var(--line); border-radius: .9rem; overflow: hidden }
+  .controls, .predict { padding: 1.15rem 1.5rem; flex-wrap: wrap; justify-content: space-between; gap: 1rem }
+  .controls { border-bottom: 1px solid var(--line) }
+  .range { flex: 1; min-width: min(100%, 20rem); gap: 1rem }
+  label { line-height: 1.3; min-width: 8rem; font-weight: 600 }
+  #size { display: block; color: var(--p); font-size: 1.4rem }
+  input { flex: 1; min-width: 4rem; height: 2.75rem; margin: 0; accent-color: var(--p); cursor: pointer }
+  button {
+    background: white; border: 1px solid #97a8a8; border-radius: .45rem; color: var(--ink);
+    cursor: pointer; font: 600 .93rem/1.15 system-ui, sans-serif; min-height: 2.75rem; padding: .5rem .9rem;
+  }
+  button:hover { background: #e8f3f0 }
+  button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: white }
+  :focus-visible { outline: 3px solid #5342cc; outline-offset: 3px }
+  .plots { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) }
+  article { padding: 1.35rem 1.5rem 1.15rem; --signal: var(--p) }
+  article + article { border-left: 1px solid var(--line); --signal: var(--q) }
+  .readout { justify-content: space-between; color: var(--signal); line-height: 1.15 }
+  h3 { margin: 0; font-size: 1.1rem }
+  .number { font: 600 clamp(1.8rem, 4vw, 2.35rem)/1.1 ui-monospace, monospace; letter-spacing: -.05em }
+  .trace { margin: 1.2rem 0 .8rem; color: var(--signal) }
+  .trace svg { display: block; width: 100%; height: 5rem; overflow: visible }
+  .digits { display: grid; grid-template-columns: repeat(18,1fr); font: 1rem/1.8 ui-monospace, monospace; text-align: center }
+  .digits span { color: var(--soft) }
+  .digits b { border-bottom: 3px solid; background: color-mix(in srgb, currentColor 11%, white) }
+  .span, .count { font-size: .94rem; margin: 0 }
+  .count code { color: var(--ink) }
+  .count code::after { content: ' · ' }
+  .values { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .count, .key, footer, .hint { color: var(--soft) }
+  code { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
+  .key { margin: 0; text-wrap: balance; text-align: center; padding: .3rem 1rem .9rem; font-size: .9rem }
+  #result { padding: 1rem 1.5rem; margin: 0; background: #e9f2ed }
+  .predict { border-top: 1px solid var(--line) }
+  .hint { display: block; font-size: .9rem }
+  #feedback:empty { display: none }
+  #feedback { margin: 0; padding: .8rem 1.5rem; font-weight: 600 }
+  #method, #bench { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin: 2.6rem 0 }
+  #bench { padding-top: 2.2rem; border-top: 1px solid var(--line); align-items: center }
+  #bench svg { display: block; width: 100%; height: auto }
+  footer { border-top: 1px solid var(--line); padding: 1.3rem 0 2rem; font-size: .88rem }
+  @media (max-width: 48rem) {
+    .intro { padding: 1.4rem 0 }
+    .controls, .predict, article { padding: 1rem }
+    .choices, .range { width: 100% }
+    .choices button { flex: 1; padding: .4rem }
+    .readout { flex-direction: column; align-items: start }
+    .digits { font-size: .85rem }
+    #method, #bench { grid-template-columns: 1fr; gap: 1.6rem; margin: 2rem 0 }
+    #bench svg { max-width: 29rem; margin: auto }
+  }
+  @media (max-width: 36rem) {
+    body { width: calc(100% - 1.25rem) }
+    header { padding: .85rem 0 }
+    nav { gap: .8rem; font-size: .85rem }
+    .intro p { font-size: 1rem }
+    .controls, .predict { gap: .55rem }
+    article { padding: .9rem .55rem }
+    .trace { margin: .75rem 0 }
+    .trace svg { height: 3.5rem }
+    .digits { font-size: clamp(.7rem, 3.5vw, .91rem) }
+    .number { font-size: clamp(1.42rem, 6.8vw, 1.8rem) }
+    .count, .span, .key { font-size: .855rem }
+    .count code { display: block; font-size: clamp(.68rem, 3.5vw, .85rem) }
+    .count code::after { content: '' }
+    .span strong { display: block }
+    .key { padding-inline: .25rem }
+    #feedback, #result { padding-inline: 1rem }
+    h2 { font-size: 1.7rem }
+  }
+  @media (max-width: 21rem) {
+    article { padding-inline: .32rem }
+    .digits { font-size: .67rem }
+    button { font-size: .85rem }
+    nav { gap: .5rem; font-size: .8rem }
+    .brand svg { width: 26px }
+    .key { font-size: .8rem }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong class="brand">
+    <svg width="38" height="25" viewBox="0 0 38 25" aria-hidden="true">
+      <path d="M1 19h8V5h10v14h10V5h8" fill="none" stroke="#006b63" stroke-width="3.5"/>
+    </svg>
+    IsOpenPhysIX
+  </strong>
+  <nav aria-label="On this page"><a href="#method">Method</a><a href="#bench">Bench</a></nav>
+</header>
+<main>
+  <div class="intro">
+    <div class="label">Light and timing · Simulation</div>
+    <h1>Same average, different peak?</h1>
+    <p>Imagine a teacher recording a digital display. Both light patterns spend half their time at the higher level. Which peaks higher if the camera averages five slots at a time?</p>
+  </div>
+  <noscript>Enable JavaScript in your browser to try the simulation.</noscript>
+  <section class="lab" aria-label="Compare the two patterns">
+    <div class="controls">
+      <div class="range">
+        <label for="width">Window width <span id="size" aria-hidden="true">5 slots</span></label>
+        <input type="range" id="width" min="1" max="18" value="5" step="1">
+      </div>
+      <div class="choices" role="group" aria-label="Choose a window width">
+        <button data-width="5">5 slots</button>
+        <button data-width="7">7 slots</button>
+        <button data-width="18">18 · full cycle</button>
+      </div>
+    </div>
+    <div class="plots">
+      <article id="P">
+        <div class="readout"><h3>P peak</h3><strong class="number"></strong></div>
+        <div class="trace" role="img"></div>
+        <p class="span"></p>
+        <p class="count"></p>
+      </article>
+      <article id="Q">
+        <div class="readout"><h3>Q peak</h3><strong class="number"></strong></div>
+        <div class="trace" role="img"></div>
+        <p class="span"></p>
+        <p class="count"></p>
+      </article>
+    </div>
+    <p class="key">0 means 0.95 · 1 means 1.05 · Both means are 1<br>Underlined digits mark the first window to reach each peak.</p>
+    <p id="result" role="status" aria-atomic="true"></p>
+    <p id="feedback" role="status"></p>
+    <div class="predict">
+      <div><strong id="question"></strong><span class="hint">Choose a prediction to check it.</span></div>
+      <div class="choices" role="group" aria-labelledby="question">
+        <button data-guess="P">P higher</button>
+        <button data-guess="Tie">Tie</button>
+        <button data-guess="Q">Q higher</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="method" aria-label="Method">
+    <div>
+      <h2>How to find the peak</h2>
+      <p>Each digit lasts one slot. Start at slot 1 and average the readings in the window. Move one slot at a time and repeat for all 18 starts. After slot 18, carry on from slot 1. The highest average is the peak.</p>
+      <p>For example, Q contains <code>11011</code>. Its average is (4 × 1.05 + 0.95) ÷ 5 = 1.03. Try 11 slots to see a window cross the cycle boundary.</p>
+    </div>
+    <div>
+      <h2>Why order matters</h2>
+      <p>Count each four-digit pattern, including those that wrap round. Every count agrees for P and Q. These counts tell us how often a pattern occurs, but they leave out which digit follows it.</p>
+      <p>Only Q fits four high readings into five slots. At seven slots, only P fits five. A full cycle always includes nine of each level, wherever you start.</p>
+    </div>
+  </section>
+  <section id="bench" aria-labelledby="bench-title">
+    <div>
+      <div class="label">Conceptual design</div>
+      <h2 id="bench-title">Optical Memory Bench</h2>
+      <p>A proposed bench would send the same light to two sensors. A fast reference sensor would check the levels and timing. The test sensor would average the light over five or seven slots.</p>
+      <p>At each width, record both patterns from all 18 starts. We expect Q to lead by 0.020 at five slots and P by about 0.0143 at seven. If the reference confirms the input and the measured gaps exclude those predictions after allowing for uncertainty, revisit the model.</p>
+      <p>A peak alone cannot tell us whether a person can read the display.</p>
+    </div>
+    <svg viewBox="0 0 420 236" role="img" aria-labelledby="drawing description">
+      <title id="drawing">Optical Memory Bench, conceptual illustration</title>
+      <desc id="description">Two paths carry the display’s light to a test sensor and to a fast reference sensor.</desc>
+      <rect width="420" height="236" rx="14" fill="#e6ede9"/>
+      <g stroke="#182d34" stroke-width="2.4" fill="white">
+        <rect x="28" y="68" width="98" height="88" rx="8"/>
+        <path d="M76 156v16m-24 0h48"/>
+        <rect x="37" y="78" width="80" height="67" rx="3" fill="#182d34"/>
+        <path d="M46 126h13V98h18v28h18V98h13" stroke="#a1e5ca" stroke-width="4" fill="none"/>
+        <path d="M127 107 272 34v47L127 118M127 107l145 41v47l-145-77" fill="#ffe0a4" stroke="none"/>
+        <path d="M137 108 256 59l-12-3m12 3-6 11M137 118l119 51-12 3m12-3-6-11" stroke="#9a451a" fill="none"/>
+        <g id="sensor">
+          <rect x="271" y="35" width="74" height="45" rx="5"/>
+          <path d="M345 57h22q12 0 12 12v9" fill="none"/>
+          <rect x="267" y="41" width="10" height="33" rx="2" fill="#007267"/>
+          <circle cx="305" cy="57" r="10" fill="#e6ede9"/>
+          <path d="M305 57l5-6"/>
+        </g>
+        <use href="#sensor" y="114"/>
+      </g>
+      <g fill="#182d34" font-size="16" font-weight="600" text-anchor="middle">
+        <text x="77" y="198">Display</text>
+        <text x="310" y="105">Test sensor</text>
+        <text x="310" y="219">Reference sensor</text>
+      </g>
+    </svg>
+  </section>
+</main>
+<footer>Method note · AI assisted with the code, tests and explanation. This hypothetical simulation uses idealised levels. No display or reader was tested.</footer>
+<script id="calculation">
+"use strict";
+const patterns = { P: "000101101001100111", Q: "000110110010100111" };
+
+function measure(bits, width) {
+  if (!Number.isInteger(width) || width < 1 || width > bits.length) {
+    throw new RangeError("Choose a whole number of slots within the cycle.");
+  }
+
+  // Add hundredths so that equal sums always tie, whatever the order.
+  const levels = Array.from(bits, bit => bit === "1" ? 105 : 95);
+  const mean = levels.reduce((sum, x) => sum + x, 0) / (100 * levels.length);
+  const averages = levels.map((_, start) => {
+    let sum = 0;
+    for (let i = 0; i < width; i++) sum += levels[(start + i) % levels.length];
+    return sum / (100 * width);
+  });
+
+  const peak = Math.max(...averages);
+  const first = averages.indexOf(peak);
+  const window = (bits + bits).slice(first, first + width);
+  return { mean, averages, peak, first, window };
+}
+
+function compare(width) {
+  const P = measure(patterns.P, width);
+  const Q = measure(patterns.Q, width);
+  const winner = P.peak === Q.peak ? "Tie" : P.peak > Q.peak ? "P" : "Q";
+  return { P, Q, winner };
+}
+</script>
+<script>
+"use strict";
+const widthControl = document.querySelector("#width");
+const question = document.querySelector("#question");
+const feedback = document.querySelector("#feedback");
+const presets = document.querySelectorAll("[data-width]");
+const slots = n => n === 1 ? "1 slot" : n + " slots";
+const outcome = winner => winner === "Tie" ? "The peaks tie." : winner + " peaks higher.";
+let challenge;
+
+function draw(label, reading) {
+  const { peak, first, window } = reading;
+  const bits = patterns[label];
+  const box = document.getElementById(label);
+  const end = first + window.length;
+  const range = end > bits.length
+    ? `slots ${first + 1}–${bits.length}, then 1–${end - bits.length}`
+    : window.length === 1 ? `slot ${first + 1}` : `slots ${first + 1}–${end}`;
+  const value = peak.toFixed(6).replace(/(\.\d{3}\d*?)0+$/, "$1");
+  box.querySelector(".number").textContent = value;
+  box.querySelector(".span").innerHTML = "<strong>First window</strong> " + range;
+  const highs = window.split("1").length - 1;
+  box.querySelector(".count").innerHTML = `<code>${window}</code>${highs} high out of ${window.length}`;
+
+  // Draw the two levels as steps. The selected slots can straddle the join.
+  let bands = "", digits = "", path = "";
+  Array.from(bits).forEach((bit, i) => {
+    const selected = (i - first + bits.length) % bits.length < window.length;
+    const x = i * 20;
+    if (selected) bands += `<rect x="${x}" width="20" height="80"/>`;
+    const y = bit === "1" ? 12 : 68;
+    path += (i ? "V" + y : "M0 " + y) + "h20";
+    digits += selected ? `<b>${bit}</b>` : `<span>${bit}</span>`;
+  });
+  const trace = box.querySelector(".trace");
+  trace.setAttribute("aria-label", label + " in slot order, " + Array.from(bits).join(" "));
+  trace.innerHTML = `<svg viewBox="0 0 360 80" preserveAspectRatio="none" aria-hidden="true">
+    <g fill="currentColor" opacity=".11">${bands}</g>
+    <path d="M0 40h360" stroke="#879a97" stroke-dasharray="3 4"/>
+    <path d="${path}" stroke="currentColor" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+  </svg><div class="digits">${digits}</div>`;
+}
+
+function show(width, guess) {
+  const { P, Q, winner } = compare(width);
+  widthControl.value = width;
+  widthControl.setAttribute("aria-valuetext", slots(width));
+  document.querySelector("#size").textContent = slots(width);
+  for (const button of presets) button.setAttribute("aria-pressed", Number(button.dataset.width) === width);
+  draw("P", P);
+  draw("Q", Q);
+
+  const p = P.window.split("1").length - 1;
+  const q = Q.window.split("1").length - 1;
+  const reason = width === patterns.P.length
+    ? "Every start gives nine high and nine low readings."
+    : p === q ? `Each peak window contains ${p} high ${p === 1 ? "reading" : "readings"}.`
+    : `At ${slots(width)}, P fits at most ${p} high readings and Q fits ${q}.`;
+  const peaks = ["P", "Q"].map(id => id + " " + document.getElementById(id).querySelector(".number").textContent);
+  document.querySelector("#result").innerHTML =
+    `<strong>${outcome(winner)}</strong> ${reason} <span class="values">${peaks.join(", ")}.</span>`;
+  const prediction = guess === "Tie" ? "a tie" : guess + " higher";
+  feedback.textContent = guess
+    ? `At ${slots(width)} you predicted ${prediction}. ${guess === winner ? "Correct." : outcome(winner)}`
+    : "";
+  challenge = width === 7 ? 18 : width === 18 ? 5 : 7;
+  question.textContent = "What happens at " + slots(challenge) + "?";
+}
+
+widthControl.addEventListener("input", () => show(widthControl.valueAsNumber));
+for (const button of presets) {
+  button.addEventListener("click", () => show(Number(button.dataset.width)));
+}
+for (const button of document.querySelectorAll("[data-guess]")) {
+  button.addEventListener("click", () => show(challenge, button.dataset.guess));
+}
+show(5);
+</script>
+</body>
+</html>
